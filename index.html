@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<title>König der Würfel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+
+<style>
+/* ---------------------------------------------------
+   BASIS-STYLES
+--------------------------------------------------- */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  background: #0b1020;
+  color: #f5f5f5;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+.app {
+  width: 100%;
+  max-width: 480px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------------------------------------------------
+   HEADER
+--------------------------------------------------- */
+header {
+  text-align: center;
+}
+header h1 {
+  font-size: 1.3rem;
+  margin-bottom: 2px;
+}
+header small {
+  font-size: 0.75rem;
+  color: #bbb;
+}
+
+/* ---------------------------------------------------
+   STATUS-BAR
+--------------------------------------------------- */
+.status-bar {
+  background: #151a2e;
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+.status-label {
+  color: #aaa;
+  font-size: 0.7rem;
+}
+.status-value {
+  font-weight: 600;
+}
+.status-final {
+  color: #ffcc33;
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------
+   SPIELERLISTE
+--------------------------------------------------- */
+.players {
+  background: #151a2e;
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.player {
+  min-width: 90px;
+  background: #1f2640;
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: 0.75rem;
+}
+.player.current {
+  border: 1px solid #4dd0ff;
+}
+.player.leader {
+  border: 1px solid #ffcc33;
+}
+.player-name {
+  font-weight: 600;
+}
+.player-total {
+  color: #e0e0ff;
+}
+
+/* ---------------------------------------------------
+   RUNDE / PUNKTE
+--------------------------------------------------- */
+.round-info {
+  display: flex;
+  gap: 6px;
+}
+.round-card {
+  flex: 1;
+  background: #151a2e;
+  border-radius: 10px;
+  padding: 6px;
+}
+.round-label {
+  font-size: 0.7rem;
+  color: #aaa;
+}
+.round-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #4dd0ff;
+}
+
+/* ---------------------------------------------------
+   WÜRFELBEREICH
+--------------------------------------------------- */
+.dice-area {
+  background: #151a2e;
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 42px;
+}
+
+.die {
+  width: 42px;
+  height: 42px;
+  background: #fff;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 6px;
+  gap: 2px;
+  border: 2px solid transparent;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+}
+
+.die.active { cursor: pointer; }
+.die.selected { border-color: #ff9800; }
+.die.selectable { border-color: #4caf50; }
+
+.pip {
+  width: 8px;
+  height: 8px;
+  background: #111;
+  border-radius: 50%;
+  justify-self: center;
+  align-self: center;
+}
+
+/* ---------------------------------------------------
+   BUTTONS
+--------------------------------------------------- */
+.controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.btn {
+  padding: 7px 4px;
+  border-radius: 10px;
+  border: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #263357;
+  color: #fff;
+}
+.btn-primary { background: linear-gradient(135deg, #00bcd4, #2196f3); }
+.btn-disabled { opacity: 0.4; }
+
+/* ---------------------------------------------------
+   OVERLAY
+--------------------------------------------------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(5,8,20,0.92);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.overlay-card {
+  width: 90%;
+  max-width: 360px;
+  background: #151a2e;
+  padding: 12px;
+  border-radius: 14px;
+}
+.overlay-input {
+  width: 100%;
+  padding: 6px;
+  border-radius: 8px;
+  background: #0f1324;
+  color: #fff;
+  border: 1px solid #303b68;
+}
+
+.hidden { display: none !important; }
+
+</style>
+</head>
+
+<body>
+
+<!-- ---------------------------------------------------
+     SPIEL-SETUP
+--------------------------------------------------- -->
+<div class="overlay" id="setupOverlay">
+  <div class="overlay-card">
+    <h2>Spiel einrichten</h2>
+    <p>1–10 Spieler</p>
+
+    <label>Anzahl Spieler</label>
+    <input id="playerCountInput" type="number" min="1" max="10" value="2" class="overlay-input" />
+
+    <div id="playerNamesContainer" style="margin-top:10px;"></div>
+
+    <button id="startGameBtn" class="btn btn-primary" style="margin-top:10px;">Spiel starten</button>
+  </div>
+</div>
+
+<!-- ---------------------------------------------------
+     SPIEL-UI
+--------------------------------------------------- -->
+<div class="app">
+
+<header>
+  <h1>König der Würfel</h1>
+  <small>Erreiche 5000 Punkte – oder 6 Einsen</small>
+</header>
+
+<div class="status-bar">
+  <div>
+    <div class="status-label">Aktiver Spieler</div>
+    <div id="currentPlayerLabel" class="status-value">–</div>
+  </div>
+  <div>
+    <div class="status-label">Status</div>
+    <div id="gameStatusLabel" class="status-value">–</div>
+    <div id="finalRoundLabel" class="status-final hidden">Finalrunde!</div>
+  </div>
+</div>
+
+<div id="playersContainer" class="players"></div>
+
+<div class="round-info">
+  <div class="round-card">
+    <div class="round-label">Rundensumme</div>
+    <div id="roundScoreLabel" class="round-value">0</div>
+  </div>
+  <div class="round-card">
+    <div class="round-label">Gesamtpunkte</div>
+    <div id="totalScoreLabel" class="round-value">0</div>
+  </div>
+</div>
+
+<div class="dice-area">
+
+  <div class="dice-row-label">Aktive Würfel</div>
+  <div id="activeDiceRow" class="dice-row"></div>
+
+  <div class="dice-row-label">Geblockt</div>
+  <div id="blockedDiceRow" class="dice-row"></div>
+
+  <div class="controls">
+    <button id="rollBtn" class="btn btn-primary">Würfeln</button>
+    <button id="blockSelectedBtn" class="btn">Blocken</button>
+    <button id="endRoundBtn" class="btn">Runde Ende</button>
+  </div>
+
+  <button id="okNextBtn" class="btn hidden" style="margin-top:6px;">OK – Nächster Spieler</button>
+
+  <div id="messageBox" style="margin-top:6px; font-size:0.8rem;">–</div>
+</div>
+
+</div>
+
+<script>
+/* ---------------------------------------------------
+   SPIELVARIABLEN
+--------------------------------------------------- */
+const TARGET_SCORE = 5000;
+const KING_SCORE = 10000;
+
+let players = [];
+let currentPlayerIndex = 0;
+
+let roundScore = 0;
+let activeDice = [];
+let blockedDice = [];
+let availableDiceCount = 6;
+
+let isRolling = false;
+let gameEnded = false;
+
+/* ---------------------------------------------------
+   DOM-REFERENZEN
+--------------------------------------------------- */
+const setupOverlay = document.getElementById("setupOverlay");
+const playerCountInput = document.getElementById("playerCountInput");
+const playerNamesContainer = document.getElementById("playerNamesContainer");
+const startGameBtn = document.getElementById("startGameBtn");
+
+const playersContainer = document.getElementById("playersContainer");
+const currentPlayerLabel = document.getElementById("currentPlayerLabel");
+const gameStatusLabel = document.getElementById("gameStatusLabel");
+const finalRoundLabel = document.getElementById("finalRoundLabel");
+
+const roundScoreLabel = document.getElementById("roundScoreLabel");
+const totalScoreLabel = document.getElementById("totalScoreLabel");
+
+const activeDiceRow = document.getElementById("activeDiceRow");
+const blockedDiceRow = document.getElementById("blockedDiceRow");
+
+const rollBtn = document.getElementById("rollBtn");
+const blockSelectedBtn = document.getElementById("blockSelectedBtn");
+const endRoundBtn = document.getElementById("endRoundBtn");
+const okNextBtn = document.getElementById("okNextBtn");
+
+const messageBox = document.getElementById("messageBox");
+
+/* ---------------------------------------------------
+   SETUP: SPIELERFELDER
+--------------------------------------------------- */
+function buildPlayerInputs() {
+  const count = Math.max(1, Math.min(10, parseInt(playerCountInput.value)));
+  playerNamesContainer.innerHTML = "";
+  for (let i = 0; i < count; i++) {
+    const input = document.createElement("input");
+    input.className = "overlay-input";
+    input.value = "Spieler " + (i + 1);
+    playerNamesContainer.appendChild(input);
+  }
+}
+playerCountInput.addEventListener("input", buildPlayerInputs);
+buildPlayerInputs();
+
+/* ---------------------------------------------------
+   SPIEL STARTEN
+--------------------------------------------------- */
+startGameBtn.addEventListener("click", () => {
+  const inputs = playerNamesContainer.querySelectorAll("input");
+  players = [...inputs].map(i => ({
+    name: i.value.trim() || "Spieler",
+    total: 0
+  }));
+
+  setupOverlay.classList.add("hidden");
+  initGame();
+});
+
+function initGame() {
+  currentPlayerIndex = 0;
+  roundScore = 0;
+  blockedDice = [];
+  availableDiceCount = 6;
+  activeDice = [];
+  gameEnded = false;
+
+  updateUI();
+  setMessage(players[0].name + " beginnt.");
+}
+
+/* ---------------------------------------------------
+   UI-AKTUALISIERUNG
+--------------------------------------------------- */
+function updateUI() {
+  currentPlayerLabel.textContent = players[currentPlayerIndex].name;
+  roundScoreLabel.textContent = roundScore;
+  totalScoreLabel.textContent = players[currentPlayerIndex].total;
+
+  playersContainer.innerHTML = "";
+  const leaderIndex = players.reduce((max, p, i) =>
+    p.total > players[max].total ? i : max, 0);
+
+  players.forEach((p, i) => {
+    const div = document.createElement("div");
+    div.className = "player";
+    if (i === currentPlayerIndex) div.classList.add("current");
+    if (i === leaderIndex) div.classList.add("leader");
+
+    div.innerHTML = `
+      <div class="player-name">${p.name}</div>
+      <div class="player-total">${p.total} Punkte</div>
+    `;
+    playersContainer.appendChild(div);
+  });
+
+  renderDice();
+}
+
+/* ---------------------------------------------------
+   WÜRFEL-RENDERING (PIPS)
+--------------------------------------------------- */
+function createPips(value) {
+  const pip = "<div class='pip'></div>";
+  const L = layouts[value];
+  return L.map(x => x ? pip : "").join("");
+}
+
+const layouts = {
+  1: [ , , ,
+       , 1, ,
+       , ,  ],
+  2: [ 1, , ,
+       , , ,
+       , , 1 ],
+  3: [ 1, , ,
+       , 1, ,
+       , , 1 ],
+  4: [ 1, , 1,
+       , , ,
+       1, , 1 ],
+  5: [ 1, , 1,
+       , 1, ,
+       1, , 1 ],
+  6: [ 1, , 1,
+       1, , 1,
+       1, , 1 ]
+};
+
+function renderDice() {
+  activeDiceRow.innerHTML = "";
+  blockedDiceRow.innerHTML = "";
+
+  activeDice.forEach(d => {
+    const el = document.createElement("div");
+    el.className = "die active";
+    if (d.value === 1 || d.value === 5) el.classList.add("selectable");
+    if (d.selected) el.classList.add("selected");
+
+    el.innerHTML = createPips(d.value);
+
+    el.addEventListener("click", () => {
+      if (d.value !== 1 && d.value !== 5) return;
+      d.selected = !d.selected;
+      renderDice();
+    });
+
+    activeDiceRow.appendChild(el);
+  });
+
+  blockedDice.forEach(v => {
+    const el = document.createElement("div");
+    el.className = "die";
+    el.innerHTML = createPips(v);
+    blockedDiceRow.appendChild(el);
+  });
+}
+
+/* ---------------------------------------------------
+   WÜRFELN
+--------------------------------------------------- */
+rollBtn.addEventListener("click", () => {
+  if (isRolling || gameEnded) return;
+
+  isRolling = true;
+  activeDice = [];
+
+  for (let i = 0; i < availableDiceCount; i++) {
+    activeDice.push({
+      value: Math.floor(Math.random() * 6) + 1,
+      selected: false
+    });
+  }
+
+  setTimeout(() => {
+    isRolling = false;
+
+    const hasSelectable = activeDice.some(d => d.value === 1 || d.value === 5);
+    if (!hasSelectable) {
+      roundScore = 0;
+      blockedDice = [];
+      setMessage("Kein 1/5 – Risiko! Runde verloren.");
+      okNextBtn.classList.remove("hidden");
+    } else {
+      setMessage("Wähle 1 oder 5 zum Blocken.");
+    }
+
+    renderDice();
+  }, 500);
+});
+
+/* ---------------------------------------------------
+   BLOCKEN
+--------------------------------------------------- */
+blockSelectedBtn.addEventListener("click", () => {
+  const selected = activeDice.filter(d => d.selected);
+  if (selected.length === 0) {
+    setMessage("Wähle mindestens eine 1 oder 5.");
+    return;
+  }
+
+  selected.forEach(d => blockedDice.push(d.value));
+
+  const ones = selected.filter(d => d.value === 1).length;
+  const fives = selected.filter(d => d.value === 5).length;
+
+  let points = ones * 100 + fives * 50;
+
+  if (ones === 3) points = 1000;
+  if (ones === 4) points = 2000;
+  if (ones === 5) points = 3000;
+  if (ones === 6) {
+    points = KING_SCORE;
+    handleKingWin();
+    return;
+  }
+
+  roundScore += points;
+  availableDiceCount -= selected.length;
+
+  activeDice = activeDice.filter(d => !d.selected);
+
+  if (blockedDice.length === 6) {
+    blockedDice = [];
+    availableDiceCount = 6;
+    setMessage("Alle 6 geblockt – neue Würfel!");
+  } else {
+    setMessage("+" + points + " Punkte.");
+  }
+
+  updateUI();
+});
+
+/* ---------------------------------------------------
+   RUNDE BEENDEN
+--------------------------------------------------- */
+endRoundBtn.addEventListener("click", () => {
+  const p = players[currentPlayerIndex];
+  p.total += roundScore;
+
+  roundScore = 0;
+  blockedDice = [];
+  availableDiceCount = 6;
+
+  if (p.total >= TARGET_SCORE) {
+    setMessage(p.name + " erreicht 5000! Finalrunde startet.");
+  }
+
+  nextPlayer();
+});
+
+/* ---------------------------------------------------
+   NÄCHSTER SPIELER
+--------------------------------------------------- */
+okNextBtn.addEventListener("click", () => {
+  okNextBtn.classList.add("hidden");
+  nextPlayer();
+});
+
+function nextPlayer() {
+  currentPlayerIndex = (currentPlayerIndex + 1) % players.length;
+  roundScore = 0;
+  blockedDice = [];
+  availableDiceCount = 6;
+  activeDice = [];
+
+  updateUI();
+  setMessage(players[currentPlayerIndex].name + " ist dran.");
+}
+
+/* ---------------------------------------------------
+   KÖNIG-SOFORTSIEG
+--------------------------------------------------- */
+function handleKingWin() {
+  const p = players[currentPlayerIndex];
+  p.total += KING_SCORE;
+  gameEnded = true;
+  setMessage(p.name + " würfelt 6 Einsen – König der Würfel!");
+  updateUI();
+}
+
+/* ---------------------------------------------------
+   MESSAGE
+--------------------------------------------------- */
+function setMessage(msg) {
+  messageBox.textContent = msg;
+}
+
+</script>
+</body>
+</html>
